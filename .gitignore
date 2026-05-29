@@ -1,0 +1,44 @@
+# Environment & secrets
+.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Data files (generated at runtime)
+chat_history.json
+kb_summary.md
+.kb_meta.json
+outputs/
+logs/
+downloads/
+conversations/
+
+# User data (personal files should not be committed)
+*.xlsx
+*.xls
+*.pdf
+*.docx
+*.pptx
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# User data (keep directory structure, ignore contents)
+knowledge_base/*
+!knowledge_base/.gitkeep
+profile/*
+!profile/.gitkeep

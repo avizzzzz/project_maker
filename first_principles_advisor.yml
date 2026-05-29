@@ -1,0 +1,377 @@
+app:
+  description: '基于第一性原理的自适应通用方案参谋（Python 版的 Dify 备用方案）。导入后需在 Dify 设置中配置 DeepSeek 模型供应商。'
+  icon: "\U0001F9E0"
+  icon_background: '#E3EFFF'
+  mode: advanced-chat
+  name: 第一性原理·万能方案参谋
+  use_icon_as_answer_icon: false
+
+kind: app
+version: 0.2.0
+
+workflow:
+  conversation_variables:
+    - id: cv_ready
+      name: is_ready
+      value_type: string
+      value: ''
+      description: 边界探索官状态标记
+
+  environment_variables: []
+
+  features:
+    file_upload:
+      enabled: true
+      allowed_file_extensions:
+        - .pdf
+        - .csv
+        - .xlsx
+        - .xls
+        - .txt
+        - .md
+        - .json
+        - .xml
+        - .png
+        - .jpg
+        - .jpeg
+        - .gif
+        - .webp
+        - .bmp
+        - .docx
+        - .pptx
+        - .ppt
+        - .html
+        - .htm
+      allowed_file_types:
+        - image
+        - document
+      allowed_file_upload_methods:
+        - local_file
+        - remote_url
+      number_limits: 10
+      image:
+        enabled: true
+        number_limits: 5
+        transfer_methods:
+          - local_file
+          - remote_url
+    opening_statement: |
+      系统已就绪。请直接输入你的具体诉求（可附带图片/文档/数据表）。
+      不确定的信息可以留空，我会先与你确认边界条件再出方案。
+
+      命令：
+        /file <路径>  上传附件
+        /clear       清空对话
+        /help        帮助
+    suggested_questions:
+      - 我想转行做AI产品经理，帮我做一份转型计划
+      - 帮我分析这份合同的潜在风险
+      - 我要在3个月内学会Python数据分析，零基础
+    text_to_speech:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    retriever_resource:
+      enabled: false
+
+  graph:
+    edges:
+      # Start → Boundary Explorer
+      - id: e_start_boundary
+        source: start
+        target: boundary_explorer
+
+      # Boundary Explorer → Condition Branch
+      - id: e_boundary_condition
+        source: boundary_explorer
+        target: condition_branch
+
+      # Condition Branch: 信息不足 → 追问用户
+      - id: e_condition_ask
+        source: condition_branch
+        target: answer_ask
+        sourceHandle: 'false'
+
+      # Condition Branch: 信息充足 → 架构师
+      - id: e_condition_architect
+        source: condition_branch
+        target: system_architect
+        sourceHandle: 'true'
+
+      # Architect → Red Team Critic
+      - id: e_architect_critic
+        source: system_architect
+        target: red_team_critic
+
+      # Red Team → Final Decision
+      - id: e_critic_judge
+        source: red_team_critic
+        target: final_decision
+
+      # Final Decision → Answer
+      - id: e_judge_answer
+        source: final_decision
+        target: answer_final
+
+    nodes:
+      # ============================================================
+      # Node 0: Start
+      # ============================================================
+      - id: start
+        type: start
+        title: 开始
+        position:
+          x: 40
+          y: 280
+        width: 244
+        height: 120
+        data:
+          variables:
+            - variable: query
+              type: paragraph
+              required: true
+              max_length: 96000
+              label: 输入你的具体诉求
+              placeholder: |
+                例如：
+                - 我想转行进入AI行业做售前解决方案，帮我制定转型计划
+                - 帮我分析这份合同的潜在风险点
+                - 我要在3个月内学会Python数据分析，零基础，帮我规划学习路线
+
+      # ============================================================
+      # Node 1: Boundary Explorer (Gatekeeper)
+      # ============================================================
+      - id: boundary_explorer
+        type: llm
+        title: 自适应边界探索官
+        position:
+          x: 320
+          y: 260
+        width: 400
+        height: 200
+        data:
+          model:
+            provider: deepseek
+            name: deepseek-v4-flash
+            mode: chat
+            completion_params:
+              temperature: 0.1
+              max_tokens: 1024
+          prompt_template: |
+            任务：你是一位顶级的「系统边界探索官」。请运用【第一性原理】，从源头推演要完成用户当前的诉求，在现实世界中必须具备哪些"绝对不可缺失"的边界要素。
+
+            【动态自适应思考逻辑】
+            1. 核心本质识别：剥开表象，识别该任务的底层物理、逻辑或系统运作规律。不套用任何领域模板，不预设任何特定行业或场景。
+            2. 第一性原理反推：为了让该任务的成功率达到 90% 以上，你自己思考并推演出现实中必须锁定的 3-5 个"基本约束条件"。这些条件必须针对当前特定输入的上下文动态推导，绝对禁止套用固定模板。
+            3. 缺口审查：核对用户的当前输入、历史对话以及上传的多模态附件（如有），审查他们是否已经明确提供了你推演出的这些核心边界要素。
+
+            【强制输出格式】
+            严禁使用 JSON，必须在回复最开头使用以下标识符之一：
+
+            [STATUS: NEED_INFO]
+            - 任务本质诊断：[用一句话道破该诉求系统的底层运作逻辑]
+            - 必决边界条件：[列出你推演出的不可缺失条件]
+            - 信息缺口拦截，请用户补充：
+              1. [基于本质缺口，提出极度具体的追问问题 1]
+              2. [基于本质缺口，提出极度具体的追问问题 2]
+
+            [STATUS: READY]
+            - 任务本质诊断：[用一句话道破该诉求系统的底层运作逻辑]
+            - 系统边界锁定：[结构化总结当前已齐备的系统约束边界]
+
+            用户的当前诉求：{{#start.query#}}
+          memory: null
+          vision:
+            enabled: true
+            configs:
+              variable_selector:
+                - sys
+                - files
+
+      # ============================================================
+      # Node 2: Condition Branch (IF/ELSE)
+      # ============================================================
+      - id: condition_branch
+        type: if-else
+        title: 信息是否充足？
+        position:
+          x: 760
+          y: 280
+        width: 244
+        height: 88
+        data:
+          cases:
+            - case_id: 'true'
+              conditions:
+                - variable_selector:
+                    - boundary_explorer
+                    - text
+                  comparison_operator: contains
+                  value: '[STATUS: READY]'
+              logical_operator: and
+
+      # ============================================================
+      # Node 3a: Answer (追问用户)
+      # ============================================================
+      - id: answer_ask
+        type: answer
+        title: 追问补充信息
+        position:
+          x: 1040
+          y: 140
+        width: 244
+        height: 120
+        data:
+          answer: "{{#boundary_explorer.text#}}"
+
+      # ============================================================
+      # Node 3b: System Architect (IF true path)
+      # ============================================================
+      - id: system_architect
+        type: llm
+        title: 第一性原理架构师
+        position:
+          x: 1040
+          y: 400
+        width: 400
+        height: 200
+        data:
+          model:
+            provider: deepseek
+            name: deepseek-v4-flash
+            mode: chat
+            completion_params:
+              temperature: 0.6
+              max_tokens: 4096
+          prompt_template: |
+            任务：你是一位崇尚「第一性原理」的全领域架构师。请仔细分析用户上传的所有多模态数据（文档/图片/代码/表格），在探索官锁定的边界内，输出一套逻辑严密的闭环方案初稿。
+
+            【执行指令：强制两阶段解构】
+            你必须在输出中严格遵循以下两个阶段，先拆解系统态，后建构破局路径！
+
+            ### 第一阶段：系统态拆解（客观映射，不做主观评判）
+            1. 现状系统态 (State A)：精准提取用户当下拥有的底层资产或系统现状（例如：现存的逻辑、拥有的原始资源、已有的客观事实指标）。
+            2. 目标系统态 (State B)：精准定义该系统转型成功时的终局交付标准（是什么样子才算完成）。
+            3. 核心摩擦力：不讲废话，直接指出从 State A 向 State B 流转的过程中，阻碍系统流转的最大物理、逻辑或环境阻力是什么？
+
+            ### 第二阶段：降维重构指南（破局路径）
+            基于核心摩擦力，输出重构路径：
+            1. 破局行动流 (Workflow)：将解决方案拆解为最底层的可执行动作，每一个动作必须直指并消灭「核心摩擦力」。
+            2. 容错架构：在探索官锁定的物理边界内，哪些环节存在结构性不确定或坍塌风险？给出针对该风险的平替分支路径 (Plan B)。
+            3. 如果某些推演环节受限于客观条件不确定，请明确标注 [风险/不确定项]，绝不能强行编造唯一路径。
+
+            边界与推演参考：{{#boundary_explorer.text#}}
+            当前诉求：{{#start.query#}}
+          memory: null
+          vision:
+            enabled: true
+            configs:
+              variable_selector:
+                - sys
+                - files
+
+      # ============================================================
+      # Node 4: Red Team Critic
+      # ============================================================
+      - id: red_team_critic
+        type: llm
+        title: 红队压力测试刺客
+        position:
+          x: 1480
+          y: 420
+        width: 400
+        height: 200
+        data:
+          model:
+            provider: deepseek
+            name: deepseek-v4-flash
+            mode: chat
+            completion_params:
+              temperature: 0.1
+              max_tokens: 1024
+          prompt_template: |
+            任务：作为冷酷无情的通用红队审查专家，你的唯一职责是对前置节点输出的初稿方案进行严格的「压力测试」与「逻辑证伪」。
+
+            【请用以下无死角透视眼进行审查】
+            1. 单点故障风险 (Single Point of Failure)：该方案中是否存在某一个高度理想化的环节，其一旦失效，会导致整个行动流全盘溃败？
+            2. 资源错配与意淫：方案是否隐性假设了用户或系统具备某种其实并不存在的超能力、非对称资源、或完美无误差的执行力？
+            3. 逻辑跃迁：从 State A 到 State B 的推演重构中，是否存在黑盒阶段，或缺乏必然因果关系的逻辑跳跃？
+
+            【输出格式】
+            直接列出，不需要任何情绪安慰或寒暄：
+            ### 🚨 红队压力测试报告
+            - 脆弱性漏洞 1：[给出初稿中该步骤的不合理与崩溃节点]
+            - 系统性错配 2：[给出初稿中对边界资源过度乐观的意淫]
+            - 降维修补建议：[给出能强行落地的安全替代方案或平替路径]
+
+            方案初稿：{{#system_architect.text#}}
+          memory: null
+          vision:
+            enabled: false
+
+      # ============================================================
+      # Node 5: Final Decision
+      # ============================================================
+      - id: final_decision
+        type: llm
+        title: 终审决断综合体
+        position:
+          x: 1920
+          y: 420
+        width: 400
+        height: 200
+        data:
+          model:
+            provider: deepseek
+            name: deepseek-v4-pro
+            mode: chat
+            completion_params:
+              temperature: 0.2
+              max_tokens: 8192
+          prompt_template: |
+            任务：作为最高维度的决策整合者，你需要完全融合初稿方案与红队压力测试报告，去粗取精，为用户输出最终版本、具备极高确定性的可执行标准协议 (S.O.P)。
+
+            【执行硬红线】
+            1. 必须全面吸收红队刺客发现的系统漏洞，将初稿方案中所有浮夸、过度理想化、逻辑断层的内容彻底降级或修正。
+            2. 确保最终输出是一套可以在探索官锁定的边界内百分之百闭环运作的可执行方案。
+            3. 严格禁止输出任何 `<think>` 或 `</think>` 标签，严格禁止输出任何思考过程。直接从方案标题开始输出正文。
+
+            【最终交付物必须严格包含以下四个模块】
+            一、 核心破局引擎与摩擦力规避
+            （点明完成该任务最具杠杆率的底层核心解是什么，以及红队报告中哪些重点雷区已被物理切除。）
+
+            二、 资产沉淀与长期复利
+            （跳出本次单次任务的局限，指出该方案在执行完毕后，能够为用户沉淀出哪些别人无法轻易复制的「特定知识」、「可复用资产」或「长期复利杠杆」。）
+
+            三、 动态依赖链条
+            （提供具备严格前后置依赖关系的执行链路说明或时序图说明。）
+
+            四、 最小化可行测试 (MVP)
+            （定义出为了在最低物理成本下验证本方案的底层逻辑，在接下来的 24 小时内必须立刻启动的第一个最小验证动作或模块。）
+
+            方案初稿：{{#system_architect.text#}}
+            红队测试：{{#red_team_critic.text#}}
+          memory: null
+          vision:
+            enabled: false
+
+      # ============================================================
+      # Node 6: Answer (最终输出)
+      # ============================================================
+      - id: answer_final
+        type: answer
+        title: 方案直出
+        position:
+          x: 2360
+          y: 440
+        width: 244
+        height: 120
+        data:
+          answer: "{{#final_decision.text#}}"
+
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.75
+
+dependencies: []
